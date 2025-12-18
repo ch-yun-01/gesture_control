@@ -18,9 +18,7 @@ from sklearn.model_selection import train_test_split
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print("DEVICE =", device)
 
-# ============================================================
 # Normalization
-# ============================================================
 def normalize_landmarks(lm: np.ndarray) -> np.ndarray:
     """
     lm: (21, 3) numpy array
@@ -41,9 +39,7 @@ def normalize_landmarks(lm: np.ndarray) -> np.ndarray:
 
     return lm
 
-# ============================================================
 # Augmentation (정규화 이후 좌표 기준)
-# ============================================================
 def augment_landmarks(lm: np.ndarray) -> np.ndarray:
     """
     lm: (21,3) normalization까지 끝난 좌표
@@ -77,9 +73,7 @@ def augment_landmarks(lm: np.ndarray) -> np.ndarray:
 
     return lm
 
-# ============================================================
 # Dataset
-# ============================================================
 class HandDataset(Dataset):
     def __init__(self, df: pd.DataFrame,
                  use_normalize: bool = True,
@@ -109,9 +103,8 @@ class HandDataset(Dataset):
         y = torch.tensor(self.label_map[row["label"]], dtype=torch.long)
         return lm, y
 
-# ============================================================
+
 # Edge Index (hand skeleton)
-# ============================================================
 def build_edge_index():
     edges = []
     fingers = [
@@ -130,9 +123,8 @@ def build_edge_index():
 
 edge_index = build_edge_index()  # CPU 기준, 나중에 g.to(device)
 
-# ============================================================
+
 # Collate functions
-# ============================================================
 def collate_mlp(batch):
     X, Y = [], []
     for lm, y in batch:
@@ -166,11 +158,8 @@ def collate_gnn(batch):
         ys.append(y)
     return graphs, torch.stack(ys)
 
-# ============================================================
-# 모델 정의 (MLP / CNN / GNN / GT1 / GT2 / GT3)
-# ============================================================
 
-# ---------- MLP ----------
+# 모델 정의 (MLP / CNN / GNN / GT1 / GT2 / GT3)
 class MLP(nn.Module):
     def __init__(self, hidden=128):
         super().__init__()
@@ -184,7 +173,7 @@ class MLP(nn.Module):
     def forward(self, x):
         return self.fc(x)
 
-# ---------- CNN ----------
+
 class CNN(nn.Module):
     def __init__(self):
         super().__init__()
@@ -201,7 +190,6 @@ class CNN(nn.Module):
         x = x.view(x.size(0), -1)
         return self.fc(x)
 
-# ---------- GCN ----------
 class GCN(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -218,7 +206,6 @@ class GCN(nn.Module):
         x = x.view(1, -1)
         return self.fc(x)
 
-# ---------- GAT ----------
 class GAT(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -235,7 +222,6 @@ class GAT(nn.Module):
         x = x.view(1, -1)
         return self.fc(x)
 
-# ---------- SAGE ----------
 class SAGE(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -252,7 +238,6 @@ class SAGE(nn.Module):
         x = x.view(1, -1)
         return self.fc(x)
 
-# ---------- GIN ----------
 class GIN(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -271,7 +256,6 @@ class GIN(nn.Module):
         x = x.view(1, -1)
         return self.fc(x)
 
-# ---------- GINE ----------
 class GINE(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -285,7 +269,6 @@ class GINE(nn.Module):
             nn.ReLU(),
             nn.Linear(hidden, hidden)
         )
-        # 🔥 edge_dim=3 추가
         self.g1 = pyg_nn.GINEConv(nn1, edge_dim=3)
         self.g2 = pyg_nn.GINEConv(nn2, edge_dim=3)
 
@@ -304,7 +287,6 @@ class GINE(nn.Module):
         return self.fc(x)
 
 
-# ---------- GCNII ----------
 class GCNII(nn.Module):
     def __init__(self, hidden=64, layers=2):
         super().__init__()
@@ -326,7 +308,7 @@ class GCNII(nn.Module):
         x = x.view(1, -1)
         return self.fc(x)
 
-# ---------- GT1: 기존 GraphTransformer (baseline) ----------
+
 class GraphTransformerV1(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -349,7 +331,6 @@ class GraphTransformerV1(nn.Module):
         x = x.view(1, -1)
         return self.fc(x)
 
-# ---------- GT2: PosEnc + mean pooling ----------
 class GraphTransformerV2(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -381,7 +362,7 @@ class GraphTransformerV2(nn.Module):
         x = x.mean(dim=1)         # (1,H)
         return self.fc(x)
 
-# ---------- GT3: Graphormer-lite ----------
+
 class GraphTransformerV3(nn.Module):
     def __init__(self, hidden=64):
         super().__init__()
@@ -419,9 +400,7 @@ class GraphTransformerV3(nn.Module):
         x = x.mean(dim=1)       # (1,H)
         return self.fc(x)
 
-# ============================================================
 # Early Stopping
-# ============================================================
 class EarlyStopping:
     def __init__(self, patience=20):
         self.patience = patience
@@ -443,9 +422,8 @@ class EarlyStopping:
             self.best_state = model.state_dict()
             self.counter = 0
 
-# ============================================================
+
 # Train / Eval
-# ============================================================
 def train_epoch(model, loader, optimizer, model_type):
     model.train()
     total, correct, loss_sum = 0, 0, 0.0
@@ -502,16 +480,13 @@ def eval_epoch(model, loader, model_type):
 
     return loss_sum / total, correct / total
 
-# ============================================================
+
 # Load Data (공통)
-# ============================================================
 df = pd.read_csv("hand_landmarks.csv")
 idx_all = list(range(len(df)))
 train_idx, test_idx = train_test_split(idx_all, test_size=0.2, random_state=42)
 
-# ============================================================
 # 4가지 설정 (norm on/off × aug on/off)
-# ============================================================
 EPOCHS = 500
 PATIENCE = 30
 
@@ -519,7 +494,7 @@ all_scores = {}  # {(norm,aug): {model_name: acc}}
 
 for use_norm in [0, 1]:
     for use_aug in [0, 1]:
-        print(f"\n\n==================== SETTING: norm={use_norm}, aug={use_aug} ====================")
+        print(f"SETTING: norm={use_norm}, aug={use_aug}")
 
         # Dataset / Loader 생성
         train_ds = HandDataset(
@@ -653,7 +628,7 @@ for use_norm in [0, 1]:
         print(sorted_scores)
 
 # 전체 요약 출력
-print("\n\n==================== ALL SETTINGS SUMMARY ====================")
+print("ALL SETTINGS SUMMARY")
 for (use_norm, use_aug), scores in all_scores.items():
     print(f"\n--- norm={use_norm}, aug={use_aug} ---")
     for k, v in sorted(scores.items(), key=lambda x: x[1], reverse=True):
